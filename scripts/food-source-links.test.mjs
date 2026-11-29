@@ -1,27 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {citySource} from '../public/food-source-links.js';
+import {foodSourceRules} from '../public/food-source-rules.js';
 
 const read = name => JSON.parse(readFileSync(new URL('../'+name,import.meta.url)));
 const overrides = read('scripts/food-source-overrides.json');
 const normalize = value => {
   const url = new URL(value);
   url.searchParams.sort();
-  return url.hostname.replace(/^www\./,'') + url.pathname.replace(/\/$/,'') + url.search;
+  return url.hostname.replace(/\.+$/,'').replace(/^www\./,'') + url.pathname.replace(/\/$/,'') + url.search;
 };
 const retired = new Set([...overrides.unavailable,...Object.keys(overrides.replacements)].map(normalize));
+const retiredDomain = value => {
+  const host = new URL(value).hostname.replace(/\.+$/,'');
+  return overrides.unavailable_domains.some(domain=>host===domain || host.endsWith('.'+domain));
+};
 function checkLinks(node) {
   if (!node || typeof node !== 'object') return;
   for (const [key, value] of Object.entries(node)) {
-    if ((key === 'url' || key.endsWith('_url')) && typeof value === 'string' && /^https?:\/\//.test(value))
-      assert.ok(!retired.has(normalize(value)), 'retired link remains clickable: ' + value);
+    if ((key === 'url' || key.endsWith('_url')) && typeof value === 'string' && /^https?:\/\//i.test(value.trim()))
+      assert.ok(!retiredDomain(value) && !retired.has(normalize(value)), 'retired link remains clickable: ' + value);
     if (value && typeof value === 'object') checkLinks(value);
   }
 }
 
 test('reviewed dead links stay out of evidence, rankings and the browser dining snapshot', () => {
-  for (const file of ['data/evidence.json','data/ranking.json','public/city-dining.json','data/breakfast_spots.json']) checkLinks(read(file));
+  for (const folder of ['data','public']) {
+    const files = readdirSync(new URL('../'+folder+'/',import.meta.url)).filter(file=>file.endsWith('.json'));
+    for (const file of files) checkLinks(read(folder+'/'+file));
+  }
   const evidence = read('data/evidence.json');
   const source = id => evidence.sources.find(item=>item.source_id===id);
   assert.equal(source('CS004').url,'https://hznews.hangzhou.com.cn/chengshi/content/2022-09/28/content_8363524.htm');
@@ -53,4 +61,25 @@ test('citySource keeps the historical title and date but emits no empty or unsaf
   assert.doesNotMatch(html,/example\.test\/dead|href="#"/);
   assert.match(html,/href="https:\/\/example\.test\/safe\?a=1&amp;b=2"/);
   assert.equal(citySource([]),'');
+});
+
+
+test('the browser blocks retired domains and all registered dead URLs even in stale data', () => {
+  assert.deepEqual(foodSourceRules.domains,overrides.unavailable_domains);
+  assert.deepEqual(foodSourceRules.urls,[...overrides.unavailable,...Object.keys(overrides.replacements)]);
+  const staleUrls = [
+    ...foodSourceRules.urls,
+    ...foodSourceRules.domains.flatMap(domain=>[
+      'https://'+domain,
+      'http://www.'+domain+'/nationalstoremap/info.aspx?itemid=9999',
+      'https://store.'+domain+'./archive',
+    ]),
+    'https://map.360.cn/shenghuo/detail?src=pc_shenbian&pguid=7bb44b5dcae6eb47'
+  ];
+  for (const url of staleUrls) {
+    const html = citySource([{url,title:'旧门店资料',retrieved_at:'2026-10-11'}]);
+    assert.doesNotMatch(html,/<a\b|href=/,url);
+    assert.match(html,/旧门店资料.*2026-10-11.*原外链不可访问/);
+  }
+  assert.match(citySource([{url:'https://waipojia.com.example.test/menu',title:'其他域名'}]),/<a\b/);
 });
