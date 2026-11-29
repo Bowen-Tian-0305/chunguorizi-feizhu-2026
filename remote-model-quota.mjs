@@ -1,6 +1,6 @@
 import {createHmac} from 'node:crypto';
+import {modelQuotaLimits} from './model-quota.mjs';
 const unavailable = () => Object.assign(new Error('实时 AI 体验暂时关闭，仍可使用示例方案和手动填写。'), {status:503});
-const positive = (value, fallback) => Number.isSafeInteger(Number(value)) && Number(value)>0 ? Number(value) : fallback;
 
 // Store only pseudonymous counters in Supabase. Never fall back to memory.
 export function createRemoteModelQuota(env=process.env, request=fetch) {
@@ -13,11 +13,11 @@ export function createRemoteModelQuota(env=process.env, request=fetch) {
       if (!secret || !hashSecret || hashSecret.length<32) throw unavailable();
       const day=Math.floor((now+8*3_600_000)/86_400_000);
       const digest=createHmac('sha256',hashSecret).update(`${day}:${address}`).digest('hex');
+      const cap = modelQuotaLimits(env);
       const response=await request(new URL('/rest/v1/rpc/reserve_model_call',endpoint),{
         method:'POST', signal:AbortSignal.timeout(8000),
         headers:{'Content-Type':'application/json',apikey:secret,Authorization:`Bearer ${secret}`},
-        body:JSON.stringify({p_client:digest,p_daily_limit:positive(env.MAX_MODEL_CALLS_PER_DAY,120),
-          p_client_limit:positive(env.MODEL_CALLS_PER_IP_DAY,12),p_hourly_limit:positive(env.MODEL_CALLS_PER_IP_HOUR,12)})
+        body:JSON.stringify({p_client:digest,p_daily_limit:cap.siteDay,p_client_limit:cap.day,p_hourly_limit:cap.hour})
       });
       if (!response.ok) throw unavailable();
       const result=await response.json();

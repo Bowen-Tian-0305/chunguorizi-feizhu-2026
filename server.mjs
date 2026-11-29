@@ -69,9 +69,9 @@ const reserveLiveQuery = createModelQuota({
   ...process.env,
   REALTIME_AI_ENABLED: process.env.REALTIME_QUERY_ENABLED || '1',
   MODEL_QUOTA_FILE: process.env.MODEL_QUOTA_FILE ? path.join(path.dirname(process.env.MODEL_QUOTA_FILE), 'live-query-quota.json') : undefined,
-  MAX_MODEL_CALLS_PER_DAY: process.env.MAX_LIVE_QUERIES_PER_DAY || '100',
-  MODEL_CALLS_PER_IP_DAY: process.env.LIVE_QUERIES_PER_IP_DAY || '20',
-  MODEL_CALLS_PER_IP_HOUR: process.env.LIVE_QUERIES_PER_IP_HOUR || '20'
+  MAX_MODEL_CALLS_PER_DAY: process.env.MAX_LIVE_QUERIES_PER_DAY,
+  MODEL_CALLS_PER_IP_DAY: process.env.LIVE_QUERIES_PER_IP_DAY,
+  MODEL_CALLS_PER_IP_HOUR: process.env.LIVE_QUERIES_PER_IP_HOUR
 });
 const port = Number(process.env.PORT || 4173);
 const host = process.env.HOST || '127.0.0.1';

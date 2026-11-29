@@ -5,6 +5,13 @@ import {createHmac, randomBytes} from 'node:crypto';
 const unavailable = () => Object.assign(new Error('实时 AI 体验暂时关闭，仍可使用示例方案和手动填写。'), {status:503});
 const exhausted = () => Object.assign(new Error('今天的实时 AI 体验次数已用完。仍可查看不耗百炼额度的示例方案，明天再试。'), {status:429});
 const positive = (value, fallback) => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
+export function modelQuotaLimits(env) {
+  return {
+    hour: positive(env.MODEL_CALLS_PER_IP_HOUR, 60),
+    day: positive(env.MODEL_CALLS_PER_IP_DAY, 100),
+    siteDay: positive(env.MAX_MODEL_CALLS_PER_DAY, 400)
+  };
+}
 const validLedger = state => state && Number.isSafeInteger(state.day) && /^[a-f0-9]{64}$/.test(state.salt || '') &&
   Number.isSafeInteger(state.total) && state.total >= 0 && state.clients && typeof state.clients === 'object' && !Array.isArray(state.clients) &&
   Object.entries(state.clients).every(([id,client]) => /^[a-f0-9]{64}$/.test(id) && client &&
@@ -21,9 +28,8 @@ export function quotaResetTimes(now = Date.now()) {
 export function createModelQuota(env = process.env) {
   const file = env.MODEL_QUOTA_FILE;
   let memory;
-  const limits = () => ({hour:positive(env.MODEL_CALLS_PER_IP_HOUR,12),day:positive(env.MODEL_CALLS_PER_IP_DAY,12),siteDay:positive(env.MAX_MODEL_CALLS_PER_DAY,120)});
   function status(address, now = Date.now()) {
-    const resetsAt=Number.isFinite(now)&&Math.abs(now)<8e15?quotaResetTimes(now):null, cap=limits();
+    const resetsAt=Number.isFinite(now)&&Math.abs(now)<8e15?quotaResetTimes(now):null, cap=modelQuotaLimits(env);
     const unavailableStatus={status:'unavailable',unit:'calls',remaining:null,limits:cap,resetsAt};
     if(env.REALTIME_AI_ENABLED==='0'||(!file&&env.NODE_ENV==='production')||typeof address!=='string'||!address||!resetsAt)return unavailableStatus;
     try {
@@ -61,9 +67,8 @@ export function createModelQuota(env = process.env) {
       const client = state.clients[id] || {day:0, hour, count:0};
       if (![client.day, client.hour, client.count].every(n => Number.isSafeInteger(n) && n >= 0)) throw unavailable();
       if (client.hour !== hour) {client.hour = hour; client.count = 0;}
-      if (state.total >= positive(env.MAX_MODEL_CALLS_PER_DAY, 120) ||
-          client.day >= positive(env.MODEL_CALLS_PER_IP_DAY, 12) ||
-          client.count >= positive(env.MODEL_CALLS_PER_IP_HOUR, 12)) throw exhausted();
+      const cap = modelQuotaLimits(env);
+      if (state.total >= cap.siteDay || client.day >= cap.day || client.count >= cap.hour) throw exhausted();
       state.total++; client.day++; client.count++; state.clients[id] = client;
       if (file) {
         const temporary = `${file}.tmp`;

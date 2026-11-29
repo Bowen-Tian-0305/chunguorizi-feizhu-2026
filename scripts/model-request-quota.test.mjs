@@ -54,11 +54,12 @@ async function startServer(t, key) {
     delay(5000, null, {ref:false}).then(()=>{throw new Error('Test server startup timed out');})
   ]);
   const origin = 'http://127.0.0.1:' + port;
-  const remaining = async ()=>{
+  const quota = async ()=>{
     const response = await fetch(origin + '/api/quota');
     assert.equal(response.status,200);
-    return (await response.json()).modelCalls.remaining;
+    return response.json();
   };
+  const remaining = async ()=>(await quota()).modelCalls.remaining;
   const post = async (route, body)=>{
     const response = await fetch(origin + '/api/' + route, {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -66,8 +67,14 @@ async function startServer(t, key) {
     });
     return {status:response.status, ...await response.json()};
   };
-  return {post,remaining};
+  return {post,remaining,quota};
 }
+
+test('HTTP quota shows the new defaults for both separate ledgers',async t=>{
+  const {quota}=await startServer(t,'fixture-key');
+  const {modelCalls,liveQueries}=await quota();
+  for(const item of [modelCalls,liveQueries]) assert.deepEqual(item.limits,{hour:60,day:100,siteDay:400});
+});
 
 test('four AI endpoints validate request bodies and inputs before reserving a call', async t=>{
   const {post,remaining} = await startServer(t,'fixture-key');
