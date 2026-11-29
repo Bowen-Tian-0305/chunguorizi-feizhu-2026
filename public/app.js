@@ -4,6 +4,7 @@ import {createMealWorkspace} from './meal-workspace.js';
 import {createPlanShareUrl} from './plan-share.js';
 import {createQuotaDisplay} from './quota-display.js';
 import {amountBar, updateAmountMarkup} from './amount-bars.js';
+import {citySource, escapeHtml} from './food-source-links.js';
 const quotaDisplay = createQuotaDisplay();
 const $ = id => document.getElementById(id);
 const introSplash = $('introSplash');
@@ -99,7 +100,6 @@ let nearbyKeyword = null;
 const routeCache = new Map();
 const mapState={view:{x:0,y:0,w:1000,h:640},selectedId:null,draft:{rating:0,note:''},reviews:{},status:''};
 try{const saved=JSON.parse(localStorage.getItem('chunguorizi-place-notes-v1')||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))mapState.reviews=saved;}catch{}
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const money = value => `¥${Number(value).toLocaleString('zh-CN')}`;
 const safeUrl = value => {try{const url=new URL(String(value||''));return ['http:','https:'].includes(url.protocol)?url.href:'#';}catch{return '#';}};
 const day = date => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
@@ -580,10 +580,19 @@ let cityFoodMode = 'breakfast';
 let cityFoodLimit = 18;
 const mealLabels = {breakfast:'早餐', lunch:'午餐', dinner:'晚餐', brunch:'早午餐'};
 
-function citySource(sources) {
-  const source=sources?.[0];if(!source)return '';
-  const date=source.published_at?` · ${escapeHtml(source.published_at.slice(0,10))}`:'';
-  return `<details class="source-detail"><summary>信息说明</summary><a href="${safeUrl(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(/携程|ctrip|trip\.com/i.test(source.title || '') ? '网络公开资料原文' : source.title || '资料原文')}${date} ↗</a></details>`;
+function searchCityFoodNearby(keyword) {
+  if (!state.hotel) {
+    notice('cityFoodNotice', '先选一家酒店，就能查你住处附近的门店。', true);
+    $('cityFoodNotice').scrollIntoView({block:'nearest'});
+    return;
+  }
+  if ($('planSection').classList.contains('hidden')) makePlan({explain:false});
+  else showPane('result');
+  if (state.pane !== 'result') return;
+  setResultTab('restaurants');
+  setNearbyKeyword(keyword);
+  $('nearbyTitle').focus({preventScroll:true});
+  $('nearbySection').scrollIntoView({block:'start'});
 }
 
 function renderCityFood() {
@@ -604,13 +613,12 @@ function renderCityFood() {
       const card=document.createElement('article');card.className='city-food-card ranking-card';
       const categories=[...new Set(item.memberships.map(m=>m.category))];
       const breakfast=item.facts.find(f=>f.field==='breakfast_served');
-      const source=item.memberships[0]?.source_url || item.sources?.[0]?.url;
-      card.innerHTML=`<span class="city-food-type">${escapeHtml(categories.join(' · ')||'杭州门店资料')}</span><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.district)} · ${escapeHtml(item.address||'门牌地址待核，暂不能计算步行时间')}</p><div class="ranking-facts">${breakfast?`<span>历史早餐线索，当前供应待核 ${breakfast.source_url?`<a href="${safeUrl(breakfast.source_url)}" target="_blank" rel="noopener noreferrer">查看 ↗</a>`:''}</span>`:''}${item.has_conflict?'<span>门店或地址资料有歧义，请核对</span>':''}</div><div class="city-food-card-foot"><small>公开资料 · ${escapeHtml(cityFoodData.cityDining?.captured_at||'2026-10-11')}</small>${source?`<a href="${safeUrl(source)}" target="_blank" rel="noopener noreferrer">查看原始资料 ↗</a>`:''}${item.address_status==='address_confirmed'?'<button type="button">查我住处附近有没有 ↗</button>':''}</div>`;
-      const button=card.querySelector('button');if(button)button.addEventListener('click',()=>{
-        if(!state.hotel){notice('cityFoodNotice','先选一家酒店，再查你住处附近有没有这家店。',true);return;}
-        if($('planSection').classList.contains('hidden'))$('makePlan').click();else showPane('result');
-        loadNearby(item.name);$('nearbySection').scrollIntoView({behavior:'smooth',block:'start'});
-      });
+      const sources=[...item.memberships.map(m=>({url:m.source_url,title:m.source_title,retrieved_at:m.source_retrieved_at,access_status:m.source_access_status})),...(item.sources||[])];
+      if(breakfast&&(breakfast.source_url||breakfast.source_access_status==='unavailable')){
+        sources.push({url:breakfast.source_url,title:breakfast.source_title||'早餐供应的历史资料',retrieved_at:breakfast.source_retrieved_at,access_status:breakfast.source_access_status});
+      }
+      card.innerHTML=`<span class="city-food-type">${escapeHtml(categories.join(' · ')||'杭州门店资料')}</span><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.district)} · ${escapeHtml(item.address||'门牌地址待核，暂不能计算步行时间')}</p><div class="ranking-facts">${breakfast?'<span>历史早餐线索，当前供应待核</span>':''}${item.has_conflict?'<span>门店或地址资料有歧义，请核对</span>':''}</div><div class="city-food-card-foot"><small>公开资料 · ${escapeHtml(cityFoodData.cityDining?.captured_at||'2026-10-11')}</small>${citySource(sources,'查看原始资料')}${item.address_status==='address_confirmed'?'<button type="button">查我住处附近有没有 ↗</button>':''}</div>`;
+      card.querySelector('button')?.addEventListener('click',()=>searchCityFoodNearby(item.name));
       results.append(card);
     }
     $('cityFoodMore').classList.toggle('hidden',items.length<=cityFoodLimit);
@@ -623,17 +631,14 @@ function renderCityFood() {
     const spots=cityFoodMode==='breakfast'?(cityFoodData.breakfast_spots?.spots||[]):[];
     for(const item of spots){
       const card=document.createElement('article');card.className='city-food-card breakfast-spot-card';
-      card.innerHTML=`<span class="city-food-type">可以去找的杭州早饭</span><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.district)} · ${escapeHtml(item.address)}</p><div class="city-food-note">${escapeHtml(item.foods)}</div><small>${escapeHtml(item.dietary_signal)}；地图查同名店时请核对分店地址。</small><div class="city-food-card-foot"><details class="source-detail"><summary>店铺资料</summary><a href="${safeUrl(item.source_url)}" target="_blank" rel="noopener noreferrer">查看米其林指南 ↗</a></details><button type="button">查附近同名店 ↗</button></div>`;
-      card.querySelector('button').addEventListener('click',()=>{
-        if(!state.hotel){notice('cityFoodNotice','先选一家酒店，再查这家店离住处有多远。',true);return;}
-        if($('planSection').classList.contains('hidden'))$('makePlan').click();else showPane('result');
-        loadNearby(item.name.replace(/（.*?）/g,''));$('nearbySection').scrollIntoView({behavior:'smooth',block:'start'});
-      });
+      card.innerHTML=`<span class="city-food-type">可以去找的杭州早饭</span><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.district)} · ${escapeHtml(item.address)}</p><div class="city-food-note">${escapeHtml(item.foods)}</div><small>${escapeHtml(item.dietary_signal)}；地图查同名店时请核对分店地址。</small><div class="city-food-card-foot">${citySource([{url:item.source_url,title:item.source_title||'米其林指南',retrieved_at:item.source_retrieved_at,access_status:item.source_access_status}],'店铺资料')}<button type="button">查附近同名店 ↗</button></div>`;
+      card.querySelector('button').addEventListener('click',()=>searchCityFoodNearby(item.name.replace(/（.*?）/g,'')));
       results.append(card);
     }
     for (const item of items) {
       const card = document.createElement('article'); card.className = 'city-food-card';
-      card.innerHTML = `<span class="city-food-type">${cityFoodMode === 'breakfast' ? '早饭灵感' : '杭州正餐'}</span><h3>${escapeHtml(item.food_name)}</h3><p>${escapeHtml(item.local_relevance)}</p><div class="city-food-card-foot"><small>饮食文化线索，门店供应待查</small>${citySource(item.sources)}</div>`;
+      card.innerHTML = `<span class="city-food-type">${cityFoodMode === 'breakfast' ? '早饭灵感' : '杭州正餐'}</span><h3>${escapeHtml(item.food_name)}</h3><p>${escapeHtml(item.local_relevance)}</p><div class="city-food-card-foot"><small>饮食文化线索，门店供应待查</small>${citySource(item.sources)}<button type="button">查附近有这道菜的店 ↗</button></div>`;
+      card.querySelector('button').addEventListener('click',()=>searchCityFoodNearby(item.food_name));
       results.append(card);
     }
     $('cityFoodShown').textContent=spots.length?`${spots.length} 家有地址的早餐门店 · ${items.length} 条当地吃法`:`${items.length} 条当地吃法`;
@@ -660,15 +665,7 @@ function renderCityFood() {
       : breakfast ? '早餐品类有资料；时段待核' : meals || '仅核到门店存在；餐次待核';
     const card = document.createElement('article'); card.className = 'city-food-card venue-food-card';
     card.innerHTML = `<span class="city-food-type">${breakfast ? '早餐门店线索' : '餐饮门店线索'}</span><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.address)}</p><div class="city-food-note">${escapeHtml(note)}</div><div class="city-food-card-foot">${citySource(breakfast?.start_time ? breakfast.sources : item.sources)}<button type="button">查所选酒店附近 ↗</button></div>`;
-    card.querySelector('button').addEventListener('click', () => {
-      if (!state.hotel) {notice('cityFoodNotice', '先在上方选一家酒店，才能判断这家门店是否在步行范围内。', true); return;}
-      $('nearbySection').classList.remove('hidden');
-      document.querySelectorAll('.chip').forEach(chip => {if (chip.dataset.keyword !== undefined) chip.classList.remove('active');});
-      if ($('planSection').classList.contains('hidden')) $('makePlan').click();
-      else showPane('result');
-      loadNearby(item.name);
-      $('nearbySection').scrollIntoView({behavior:'smooth', block:'start'});
-    });
+    card.querySelector('button').addEventListener('click',()=>searchCityFoodNearby(item.name));
     results.append(card);
   }
   $('cityFoodMore').classList.toggle('hidden', items.length <= cityFoodLimit);
@@ -1019,7 +1016,8 @@ async function loadNearby(keyword) {
   nearbyKeyword = keyword;
   $('nearbyStart').classList.add('hidden');
   $('mapExplorer').classList.remove('hidden');
-  notice('nearbyNotice','正在找附近餐馆，并查询前两家门店的步行时间…');
+  const prefix = keyword ? `高德关键词「${keyword}」。` : '';
+  notice('nearbyNotice',prefix+'正在找附近餐馆，并查询前两家门店的步行时间…');
   try{
     const params=new URLSearchParams({lng:state.hotel.longitude,lat:state.hotel.latitude,keyword,city:cityName()});
     const data=await api(`/api/nearby?${params}`);if(revision!==nearbyRevision)return;
@@ -1030,7 +1028,7 @@ async function loadNearby(keyword) {
     renderNearby();
     const reachable=state.nearby.filter(p=>p.route&&p.route.minutes<=number('walkLimit')).length;
     const routed=state.nearby.filter(place=>place.route).length;
-    notice('nearbyNotice',data.items.length?`找到 ${data.items.length} 个地点，${routed} 家已取得步行路线，其中 ${reachable} 家在你的 ${number('walkLimit')} 分钟步行范围内。其余路线可点门店查询。`:'附近没找到合适的地点，换个餐次再试试。');
+    notice('nearbyNotice',prefix+(data.items.length?`找到 ${data.items.length} 个地点，${routed} 家已取得步行路线，其中 ${reachable} 家在你的 ${number('walkLimit')} 分钟步行范围内。搜索只提供门店线索，菜单和供应请向门店确认。其余路线可点门店查询。`:'附近没找到合适的地点，可以换个关键词或餐次。'));
   }catch(error){
     if(revision===nearbyRevision){
       nearbyKeyword = null;
@@ -1486,7 +1484,7 @@ async function loadPlanExplanation(breakfast, buffet) {
   }
 }
 
-$('makePlan').addEventListener('click', () => {
+function makePlan({explain = true} = {}) {
   if(state.needsDateConfirmation){showPane('hotel');notice('searchNotice','请先核对日历上的入住、退房日期，再主动查找酒店。',true);openHotelEntry('checkIn');return;}
   if (!state.hotel) {notice('searchNotice', '请先查找并选择酒店。', true);window.scrollTo({top:0,behavior:'smooth'});return;}
   if (stays().length === 0) {showPane('preferences');notice('preferenceNotice', '入住与退房日期需相隔 1–30 晚，请返回住处页修改日期。', true);return;}
@@ -1500,8 +1498,14 @@ $('makePlan').addEventListener('click', () => {
   $('buffetHeadline').textContent = f.headline; $('buffetDetails').innerHTML = f.html;
   renderOverview(b); renderBreakfastComparison(); renderTimeline(); $('planSection').classList.remove('hidden');showPane('result');
   setResultTab('schedule');
-  loadPlanExplanation(b, f);
-});
+  if (explain || state.demo) loadPlanExplanation(b, f);
+  else {
+    explainRevision++;
+    $('aiExplainResult').replaceChildren();
+    $('aiExplainStatus').textContent = '如需生成问店清单，请点「更新核对清单」。';
+  }
+}
+$('makePlan').addEventListener('click',()=>makePlan());
 function setResultTab(tab){
   const tabs = $('resultTabs');
   selectTab(tabs, tabs.querySelector(`[data-result-tab="${tab}"]`));

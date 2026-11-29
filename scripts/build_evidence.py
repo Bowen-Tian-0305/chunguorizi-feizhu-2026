@@ -5,6 +5,7 @@ import csv
 import json
 import argparse
 from pathlib import Path
+from food_source_links import apply_source_links
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = ROOT.parent
@@ -84,6 +85,7 @@ for table, rows in data.items():
 if errors:
     raise SystemExit('\n'.join(errors[:50]))
 
+apply_source_links(data)
 destination = ROOT / 'data' / 'evidence.json'
 destination.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 print(json.dumps({key: len(value) for key, value in data.items()}, ensure_ascii=False))

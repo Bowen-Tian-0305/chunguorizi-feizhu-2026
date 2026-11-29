@@ -14,7 +14,7 @@
 
 ![从输入、核对到逐餐安排与调整的四步流程](docs/showcase/journey.png)
 
-> 最终参赛版本 **v1.4.0** 已开放公网体验，无需登录。
+> 最终参赛版本 **v1.4.1** 已开放公网体验，无需登录。
 
 <img src="docs/showcase/judge-home-v1.3.5.jpg" alt="手机版首页的三个杭州示例入口" width="320"/>
 

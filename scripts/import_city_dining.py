@@ -4,6 +4,7 @@ import csv
 import json
 from collections import defaultdict
 from pathlib import Path
+from food_source_links import apply_source_links
 
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parents[1]
@@ -136,6 +137,7 @@ ranking = {
     "ranking_entry_count": snapshot["ranking_entry_count"],
     "ranked": ranked,
 }
+apply_source_links(snapshot)
 (APP / "data/ranking.json").write_text(json.dumps(ranking, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 (APP / "public/city-dining.json").write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 print(f"{SOURCE.name}: {len(all_venues)} distinct venues ({len(ranked)} ranked), "

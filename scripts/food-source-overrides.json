@@ -1,0 +1,36 @@
+{
+  "unavailable": [
+    "https://www.shanwaishan.com/",
+    "http://waipojia.com/searchingforgrandmashouse/list.aspx?key=",
+    "http://mdaily.hangzhou.com.cn/dskb/2024/03/23/article_detail_2_20240323B051.html",
+    "http://www.waipojia.com/nationalstoremap/info.aspx?itemid=1360",
+    "https://www.163.com/dy/article/KLHB5BJ30556K7G6.html",
+    "https://www.maigoo.com/citiao/list_72962.html",
+    "https://www.orchina.net/zh-cn/article/452",
+    "https://m.map.360.cn/poi/info?pid=5c88c26b5dceeb21",
+    "https://map.360.cn/shenghuo/detail?pguid=7bb44b5dcae6eb47&src=pc_shenbian",
+    "https://travel.qunar.com/p-oi2931918-charencun",
+    "https://www.waipojia.com.cn/",
+    "https://bbs.fuyang.net/thread-893897-1-1.html",
+    "https://www.360doc.cn/article/39305010_1140903404.html",
+    "http://hz.bendibao.com/wangdian/dian/3964835.shtm"
+  ],
+  "replacements": {
+    "https://www.hzzx.gov.cn/cshz/content/2022-09/28/content_8363764.htm": {
+      "url": "https://hznews.hangzhou.com.cn/chengshi/content/2022-09/28/content_8363524.htm",
+      "title": "“诗画浙江·百县千碗” 经典杭州名菜打擂台",
+      "publisher": "杭州日报（杭州网刊载）",
+      "source_type": "media",
+      "published_at": "2022-09-28",
+      "retrieved_at": "2026-11-29"
+    },
+    "http://www.zhangshengji.com/": {
+      "url": "https://hznews.hangzhou.com.cn/jingji/content/2019-04/28/content_7184839_2.htm",
+      "title": "地道的老字号菜馆 老杭州味道",
+      "publisher": "杭州网",
+      "source_type": "media",
+      "published_at": "2019-04-28",
+      "retrieved_at": "2026-11-29"
+    }
+  }
+}
